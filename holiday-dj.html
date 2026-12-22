@@ -1,0 +1,755 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Holiday Party DJ Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Besley:ital,wght@0,600;0,800;0,900;1,600&family=Noto+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+/* ============ EDIT THIS BLOCK BEFORE THE PARTY ============
+   eventCode:  any unique slug for this party. Keep it different from
+               the wedding's so requests never mix.
+   partyName:  default headline (can also be changed under "Set up").
+   venue:      line shown under the headline.
+   logoUrl:    optional. Path to a logo file the hotel gives you,
+               e.g. "hotel-logo.svg" sitting next to this page.
+   firebase:   paste your Firebase web config object here to let guests'
+               phones talk to the DJ laptop. Leave null for demo mode
+               (works between tabs on one device only).            */
+const CONFIG = {
+  eventCode: "doubletree-holiday-2026",
+  partyName: "Holiday Party",
+  venue: "DoubleTree by Hilton Calgary North",
+  logoUrl: "",
+  firebase: {
+  apiKey: "AIzaSyD5tydDcOHY5TTbBdh5WVrVcf2IyouEFAc",
+  authDomain: "hotel-holiday-party-dj.firebaseapp.com",
+  projectId: "hotel-holiday-party-dj",
+  storageBucket: "hotel-holiday-party-dj.firebasestorage.app",
+  messagingSenderId: "606112222537",
+  appId: "1:606112222537:web:e3e1cd27a3194bb1d6de98",
+  measurementId: "G-3YY02C6GKT"
+};
+  // firebase: { apiKey: "...", authDomain: "...", projectId: "...", appId: "..." }
+};
+</script>
+<style>
+:root{
+  --bg:#060F33; --surface:#0D1D56; --surface-2:#182C72; --line:#3A509F;
+  --text:#F7F4EC; --muted:#B9C3E6; --amber:#FFC66B; --violet:#9B7BFF;
+  --berry:#E4505A; --mint:#83DDB8; --navy:#0A1A4F;
+  --btn:var(--amber); --btn-ink:#0A1A4F; --accent:var(--amber);
+  --display:"Besley", Rockwell, "Roboto Slab", Georgia, serif;
+  --body:"Noto Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: light){
+  body.guest{
+    --bg:#EEF0F8; --surface:#FFFFFF; --surface-2:#E4E8F5; --line:#B4BEDD;
+    --text:#0A1A4F; --muted:#4C5985; --mint:#1B7A57;
+    --btn:#0A1A4F; --btn-ink:#FFFFFF; --accent:#8A5200;
+    color-scheme: light;
+  }
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px);background:#060F33}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--body);line-height:1.5;min-height:100vh}
+h1,h2,h3{font-family:var(--display);line-height:1.12;margin:0;text-wrap:balance}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:8px;padding:.6rem 1.1rem;font-weight:800;background:var(--surface-2);transition:transform .1s}
+button:active{transform:scale(.96)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--violet);outline-offset:2px}
+.primary{background:var(--btn);color:var(--btn-ink)}
+.ghost{background:transparent;border:1px solid var(--line)}
+.small{padding:.35rem .75rem;font-size:.85rem}
+input,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.65rem .8rem}
+label{display:block;font-weight:600;font-size:.9rem;margin:.75rem 0 .3rem;color:var(--muted)}
+a{color:var(--accent)}
+.hidden{display:none!important}
+.wrap{max-width:1200px;margin:0 auto;padding:1rem;position:relative;z-index:1}
+.panel{background:var(--surface);border-radius:14px;padding:1.1rem}
+.muted{color:var(--muted)}
+.banner{background:var(--surface-2);border:1px solid var(--line);padding:.6rem .9rem;border-radius:8px;margin-bottom:1rem;font-size:.9rem}
+
+/* ---- string lights + snow ---- */
+.lights{display:flex;overflow:hidden;height:52px;position:relative;z-index:1;pointer-events:none}
+.lights svg{flex:none;width:150px;height:52px;display:block}
+.lights .wire{fill:none;stroke:#5A6DB3;stroke-width:1.5}
+.guest .lights{background:#060F33}
+.bulb{opacity:.95}
+.playing .bulb{animation:twinkle 1.6s ease-in-out infinite}
+.playing .bulb.b1{animation-delay:.3s}.playing .bulb.b2{animation-delay:.6s}
+.playing .bulb.b3{animation-delay:.9s}.playing .bulb.b4{animation-delay:1.2s}
+@keyframes twinkle{50%{opacity:.3}}
+#snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+
+/* ---- header ---- */
+header.top{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:-.01em}
+.sub{color:var(--muted);font-weight:600}
+.title-row{display:flex;align-items:center;gap:1rem}
+.logo{background:#fff;border-radius:10px;padding:8px 10px;height:64px;width:auto;max-width:180px;object-fit:contain}
+
+/* ---- DJ layout ---- */
+.dj-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1rem}
+@media (max-width:900px){.dj-grid{grid-template-columns:minmax(0,1fr)}}
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:1.6rem;align-items:center}
+@media (max-width:600px){.stage{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}}
+
+/* the record is a warm chocolate chip cookie */
+.cookie{width:clamp(190px,26vw,290px);aspect-ratio:1;position:relative;flex:none;filter:drop-shadow(0 14px 26px rgba(0,0,0,.45))}
+.cookie svg{width:100%;height:100%;display:block}
+.cookie .label{position:absolute;inset:31%;border-radius:50%;background:var(--navy);display:grid;place-items:center;
+  color:#FFF6E5;font-family:var(--display);font-weight:800;font-size:clamp(.7rem,1.25vw,.95rem);text-align:center;padding:.5rem;line-height:1.1;
+  box-shadow:0 0 0 3px #FFE2B0;overflow:hidden}
+.cookie.mini{width:72px;filter:none}
+.cookie.mini .label{font-size:0;padding:0;box-shadow:0 0 0 2px #FFE2B0}
+.spinning{animation:spin 3.2s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.now-title{font-family:var(--display);font-weight:800;font-size:clamp(1.3rem,3vw,2.1rem);line-height:1.15;overflow-wrap:anywhere}
+.req-by{color:var(--amber);font-weight:600;margin-top:.35rem}
+.dedication{font-family:var(--display);font-style:italic;font-weight:600;font-size:1.1rem;margin-top:.5rem;padding:.6rem .9rem;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
+.next-up{margin-top:.8rem;font-size:.9rem;color:var(--muted)}
+.controls{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:1.1rem}
+.controls input[type=range]{width:130px;accent-color:var(--amber);padding:0;border:0;background:none}
+/* the violet outline echoes the light band on the hotel's facade */
+.video{margin-top:1.1rem;border-radius:6px;overflow:hidden;aspect-ratio:16/9;background:#000;max-width:100%;
+  border:3px solid var(--violet);box-shadow:0 0 22px rgba(155,123,255,.45)}
+.video iframe,.video #yt{width:100%;height:100%;display:block}
+
+.side{display:flex;flex-direction:column;gap:1rem;min-width:0}
+.qr-card{display:flex;gap:1rem;align-items:center}
+.qr-box{background:#fff;padding:10px;border-radius:8px;line-height:0;flex:none}
+.qr-card h2{font-size:1.45rem}
+.req-list{list-style:none;margin:.6rem 0 0;padding:0;display:flex;flex-direction:column;gap:.6rem;max-height:60vh;overflow:auto}
+.req{background:var(--surface-2);border-radius:10px;padding:.7rem .85rem}
+.req .row{display:flex;justify-content:space-between;gap:.6rem;align-items:flex-start}
+.req .row>div:first-child{min-width:0}
+.req .song{font-weight:800;overflow-wrap:anywhere}
+.req .meta{font-size:.85rem;color:var(--muted);overflow-wrap:anywhere}
+.req .ded{font-style:italic;font-size:.9rem;margin-top:.25rem;overflow-wrap:anywhere}
+.req .actions{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.5rem}
+.req .actions button:not(.primary){background:transparent;border:1px solid var(--line)}
+.votes{font-family:var(--display);font-weight:900;font-size:1.3rem;color:var(--accent);white-space:nowrap}
+.tag{display:inline-block;font-size:.75rem;font-weight:800;padding:.1rem .5rem;border-radius:4px;background:var(--bg);margin-left:.4rem}
+.tag.ok{color:var(--mint)} .tag.warn{color:var(--amber)} .tag.pin{color:#C9B8FF}
+
+/* ---- guest ---- */
+.guest .wrap{max-width:560px}
+.guest-hero{text-align:center;padding:1rem 0 .4rem}
+.guest-hero h1{font-size:clamp(2rem,9vw,3rem);font-weight:900}
+.guest-hero .logo{margin:0 auto .8rem;display:block}
+.guest-hero p{margin:.6rem 0 0}
+.mini-now{display:flex;align-items:center;gap:.9rem;margin:0 0 1rem}
+.mini-now .t{font-weight:800;overflow-wrap:anywhere}
+.reacts{display:flex;justify-content:space-between;gap:.4rem}
+.reacts button{font-size:1.6rem;padding:.45rem 0;flex:1;min-width:0}
+.reacts button:disabled{opacity:.4}
+.stack{display:flex;flex-direction:column;gap:1rem;margin-top:1rem}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;align-items:end}
+@media (max-width:420px){.two{grid-template-columns:1fr;gap:0}}
+.played{opacity:.65}
+
+/* ---- reactions & toasts ---- */
+.float{position:fixed;bottom:-40px;font-size:2.6rem;pointer-events:none;animation:rise 3.2s ease-out forwards;z-index:50}
+@keyframes rise{0%{transform:translateY(0) scale(.7);opacity:0}10%{opacity:1}100%{transform:translateY(-85vh) scale(1.3);opacity:0}}
+@keyframes fadeout{to{opacity:0}}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + env(safe-area-inset-bottom,0px));background:#FFF6E5;color:#0A1A4F;font-weight:800;padding:.7rem 1.1rem;border-radius:8px;z-index:60;width:max-content;max-width:92vw;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.shout{position:fixed;inset:auto 0 0 0;padding:1.1rem 1.2rem calc(1.1rem + env(safe-area-inset-bottom,0px));background:var(--amber);color:#0A1A4F;font-family:var(--display);font-size:clamp(1.2rem,3vw,2rem);font-weight:800;line-height:1.25;text-align:center;z-index:40;overflow-wrap:anywhere;animation:slide .4s ease-out}
+@keyframes slide{from{transform:translateY(100%)}}
+
+dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:560px;width:calc(100% - 2rem);padding:1.3rem}
+dialog::backdrop{background:rgba(3,7,26,.72)}
+.check{display:flex;gap:.5rem;align-items:center;margin-top:.8rem;color:var(--text);font-weight:600}
+.check input{width:auto}
+@media (prefers-reduced-motion:reduce){
+  .spinning,.playing .bulb,.shout{animation:none}
+  .float{animation:fadeout 2s forwards;bottom:20vh}
+}
+</style>
+</head>
+<body>
+<canvas id="snow" class="hidden" aria-hidden="true"></canvas>
+<div class="lights" id="lights" aria-hidden="true"></div>
+
+<!-- ================= DJ VIEW ================= -->
+<div id="djView" class="wrap hidden">
+  <div id="djBanner"></div>
+  <header class="top">
+    <div class="title-row">
+      <img class="logo hidden" data-logo alt="">
+      <div>
+        <h1 id="djParty">Holiday Party</h1>
+        <div class="sub" data-venue></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap">
+      <button class="ghost small" id="openGuest">Open guest page</button>
+      <button class="ghost small" id="openSettings">Set up</button>
+    </div>
+  </header>
+
+  <div class="dj-grid">
+    <section class="panel">
+      <div class="stage">
+        <div class="cookie" id="bigCookie"><div class="label" id="cookieLabel">press play</div></div>
+        <div>
+          <div class="muted" id="nowKind">Nothing playing yet</div>
+          <div class="now-title" id="nowTitle">Load a playlist to start the party</div>
+          <div class="req-by hidden" id="nowBy"></div>
+          <div class="dedication hidden" id="nowDed"></div>
+          <div class="next-up" id="nextUp"></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="primary" id="btnStart">Start the party</button>
+        <button id="btnPause" class="hidden">Pause</button>
+        <button id="btnSkip">Skip</button>
+        <label style="margin:0 0 0 .4rem" for="vol">Volume</label>
+        <input type="range" id="vol" min="0" max="100" value="80">
+      </div>
+      <div class="video"><div id="yt"></div></div>
+    </section>
+
+    <aside class="side">
+      <section class="panel qr-card">
+        <div class="qr-box" id="qr"></div>
+        <div>
+          <h2>Scan to request a song</h2>
+          <p class="muted" style="margin:.4rem 0 0;font-size:.95rem">Vote for songs, send a holiday shout-out, cheer on the dance floor.</p>
+        </div>
+      </section>
+      <section class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 style="font-size:1.3rem">Requests</h2>
+          <span class="muted" id="reqCount"></span>
+        </div>
+        <ul class="req-list" id="djReqs"></ul>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<!-- ================= GUEST VIEW ================= -->
+<div id="guestView" class="wrap hidden">
+  <div id="guestBanner"></div>
+  <div class="guest-hero">
+    <img class="logo hidden" data-logo alt="">
+    <h1 id="gParty">Holiday Party</h1>
+    <div class="sub" data-venue></div>
+  </div>
+
+  <div class="stack">
+    <section class="panel">
+      <div class="mini-now">
+        <div class="cookie mini spinning" id="smallCookie"><div class="label"></div></div>
+        <div style="min-width:0">
+          <div class="muted" style="font-size:.85rem">Now playing</div>
+          <div class="t" id="gNow">Waiting for the first song</div>
+        </div>
+      </div>
+      <div class="reacts" id="reacts">
+        <button aria-label="Tree">🎄</button><button aria-label="Snowflake">❄️</button><button aria-label="Cookie">🍪</button><button aria-label="Cheers">🥂</button><button aria-label="Dancing">🕺</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 style="font-size:1.4rem">Request a song</h2>
+      <form id="reqForm" novalidate>
+        <div class="two">
+          <div><label for="fSong">Song</label><input id="fSong" required maxlength="80" autocomplete="off"></div>
+          <div><label for="fArtist">Artist</label><input id="fArtist" maxlength="60" autocomplete="off"></div>
+        </div>
+        <label for="fName">Your name</label><input id="fName" maxlength="40" autocomplete="name">
+        <label for="fDed">Holiday shout-out (optional, shown on the big screen)</label><textarea id="fDed" rows="2" maxlength="140"></textarea>
+        <label for="fLink">YouTube link (optional, helps the DJ find it)</label><input id="fLink" inputmode="url" placeholder="Paste from YouTube or YouTube Music">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;gap:.5rem;flex-wrap:wrap">
+          <span class="muted" id="left"></span>
+          <button class="primary" type="submit">Send request</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2 style="font-size:1.4rem">Vote up what's next</h2>
+      <ul class="req-list" id="gReqs" style="max-height:none"></ul>
+    </section>
+  </div>
+</div>
+
+<!-- ================= SETTINGS ================= -->
+<dialog id="settings">
+  <form method="dialog" id="setForm">
+    <h2 style="font-size:1.5rem">Set up the booth</h2>
+    <label for="sParty">Party name</label><input id="sParty" placeholder="Holiday Party">
+    <label for="sPlaylist">YouTube Music playlist link</label><input id="sPlaylist" placeholder="https://music.youtube.com/playlist?list=...">
+    <div class="two">
+      <div><label for="sRatio">Playlist songs between requests</label><input id="sRatio" type="number" min="0" max="10" value="2"></div>
+      <div><label for="sLimit">Requests per guest</label><input id="sLimit" type="number" min="1" max="20" value="3"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="sShuffle"> Shuffle the playlist</label>
+    <label class="check"><input type="checkbox" id="sAuto" checked> Auto-DJ: play matched requests without my approval</label>
+    <label for="sBlock">Do-not-play list (comma separated words or titles)</label>
+    <textarea id="sBlock" rows="2" placeholder="baby shark, chicken dance, macarena"></textarea>
+    <label for="sKey">YouTube Data API key (optional: auto-finds requested songs)</label><input id="sKey" placeholder="AIza...">
+    <div style="display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.2rem">
+      <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+      <button value="save" class="primary" id="saveSettings">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+/* ---------------- helpers ---------------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} }
+};
+function toast(msg, ms = 3000){
+  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role","status"); t.textContent = msg;
+  document.querySelectorAll(".toast").forEach(x => x.remove());
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+function ytId(url){
+  if(!url) return null;
+  const m = String(url).match(/(?:v=|youtu\.be\/|\/embed\/|\/shorts\/)([\w-]{11})/);
+  return m ? m[1] : (/^[\w-]{11}$/.test(url.trim()) ? url.trim() : null);
+}
+function playlistId(url){
+  if(!url) return null;
+  const m = String(url).match(/list=([\w-]+)/);
+  return m ? m[1] : url.trim();
+}
+const norm = s => String(s||"").toLowerCase().replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim();
+function isBlocked(text, blocklist){
+  const t = norm(text);
+  return (blocklist||"").split(",").map(norm).filter(Boolean).some(w => t.includes(w));
+}
+
+/* ---------------- holiday decor ---------------- */
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function cookieSVG(){
+  // wobbly edge so the spin is easy to see from across the room
+  const pts = []; for(let i = 0; i < 72; i++){ const a = i/72*Math.PI*2, r = 47 + Math.sin(a*5+1)*.9 + Math.sin(a*9)*.7;
+    pts.push((50+r*Math.cos(a)).toFixed(2)+","+(50+r*Math.sin(a)).toFixed(2)); }
+  const chips = [[10,38,3.6],[48,30,2.8],[74,41,3.9],[108,33,3.3],[141,40,3.1],[168,29,2.6],[196,38,4],[229,32,2.9],[252,41,3.5],[285,34,3.7],[318,40,2.9],[341,28,2.5]];
+  const crumbs = [[28,43],[60,35],[92,42],[125,27],[155,36],[183,43],[212,28],[241,37],[268,29],[301,43],[331,35]];
+  const at = (d,r) => [50+r*Math.cos(d*Math.PI/180), 50+r*Math.sin(d*Math.PI/180)];
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><polygon points="${pts.join(" ")}" fill="#B9733A"/>
+    <circle cx="50" cy="50" r="43.5" fill="#D9975A"/><circle cx="49" cy="48" r="36" fill="#E5AC70"/>
+    ${crumbs.map(([d,r]) => { const [x,y] = at(d,r); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.1" fill="#B9733A"/>`; }).join("")}
+    ${chips.map(([d,r,s]) => { const [x,y] = at(d,r); return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${d})"><rect x="${-s}" y="${-s*.85}" width="${s*2}" height="${s*1.7}" rx="${s*.7}" fill="#43230F"/><rect x="${-s*.5}" y="${-s*.5}" width="${s*.8}" height="${s*.4}" rx="${s*.2}" fill="#7A4A2A"/></g>`; }).join("")}
+  </svg>`;
+}
+document.querySelectorAll(".cookie").forEach(c => c.insertAdjacentHTML("afterbegin", cookieSVG()));
+(function hangLights(){
+  const cols = ["#FFC66B","#FFF1D0","#E4505A","#9B7BFF","#83DDB8"];
+  const bulbs = [.1,.3,.5,.7,.9].map((t,i) => { const x = 150*t, y = 4 + 2*t*(1-t)*38;
+    return `<g class="bulb b${i}"><circle cx="${x}" cy="${y+10}" r="10" fill="${cols[i]}" opacity=".2"/><rect x="${x-2}" y="${y-1}" width="4" height="5" fill="#5A6DB3"/><ellipse cx="${x}" cy="${y+10}" rx="4.2" ry="6.2" fill="${cols[i]}"/></g>`; }).join("");
+  $("#lights").innerHTML = `<svg viewBox="0 0 150 52"><path class="wire" d="M0 4 Q75 42 150 4"/>${bulbs}</svg>`.repeat(28);
+})();
+function startSnow(){
+  if(calm) return;
+  const c = $("#snow"), g = c.getContext("2d"); c.classList.remove("hidden");
+  let w, h; const size = () => { w = c.width = innerWidth; h = c.height = innerHeight; }; size(); addEventListener("resize", size);
+  const F = Array.from({length:70}, () => ({x:Math.random(), y:Math.random(), r:1+Math.random()*2.2, v:.25+Math.random()*.6, p:Math.random()*6}));
+  let last = 0;
+  (function tick(t){
+    requestAnimationFrame(tick);
+    if(t - last < 33) return; last = t;           // ~30fps is plenty and keeps the laptop cool
+    g.clearRect(0,0,w,h); g.fillStyle = "rgba(255,255,255,.5)"; g.beginPath();
+    for(const f of F){ f.y += f.v*1.6/h; if(f.y > 1.02){ f.y = -.02; f.x = Math.random(); }
+      const x = f.x*w + Math.sin(t/1600+f.p)*12, y = f.y*h; g.moveTo(x+f.r,y); g.arc(x,y,f.r,0,6.29); }
+    g.fill();
+  })(0);
+}
+document.querySelectorAll("[data-venue]").forEach(e => e.textContent = CONFIG.venue || "");
+if(CONFIG.logoUrl) document.querySelectorAll("[data-logo]").forEach(i => { i.onload = () => i.classList.remove("hidden"); i.alt = CONFIG.venue || "Venue logo"; i.src = CONFIG.logoUrl; });
+
+/* ---------------- shared store (Firebase or demo) ---------------- */
+function makeLocalStore(ev){
+  const KEY = "djbooth:" + ev;
+  const bc = "BroadcastChannel" in window ? new BroadcastChannel(KEY) : null;
+  const L = { requests:[], settings:[], now:[], reaction:[] };
+  const load = () => ls.get(KEY, {});
+  const emitAll = () => { const d = load();
+    L.requests.forEach(f => f(Object.values(d.requests||{})));
+    L.settings.forEach(f => f(d.settings||{}));
+    L.now.forEach(f => f(d.now||null)); };
+  bc && bc.addEventListener("message", e => {
+    if(e.data === "sync") emitAll();
+    else if(e.data && e.data.reaction) L.reaction.forEach(f => f(e.data.reaction));
+  });
+  window.addEventListener("storage", e => { if(e.key === KEY) emitAll(); });
+  const mutate = fn => { const d = load(); d.requests = d.requests||{}; fn(d); ls.set(KEY, d); emitAll(); bc && bc.postMessage("sync"); };
+  return {
+    kind: "local",
+    async addRequest(r){ const id = "r"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+      mutate(d => { d.requests[id] = {...r, id, votes:1, status:"pending", createdAt:Date.now()}; }); return id; },
+    async updateRequest(id, p){ mutate(d => { if(d.requests[id]) Object.assign(d.requests[id], p); }); },
+    async vote(id){ mutate(d => { if(d.requests[id]) d.requests[id].votes = (d.requests[id].votes||0)+1; }); },
+    onRequests(f){ L.requests.push(f); f(Object.values(load().requests||{})); },
+    async setSettings(s){ mutate(d => { d.settings = s; }); },
+    onSettings(f){ L.settings.push(f); f(load().settings||{}); },
+    async setNow(n){ mutate(d => { d.now = n; }); },
+    onNow(f){ L.now.push(f); f(load().now||null); },
+    async sendReaction(e){ const m = {emoji:e, at:Date.now()}; bc && bc.postMessage({reaction:m}); L.reaction.forEach(f => f(m)); },
+    onReaction(f){ L.reaction.push(f); }
+  };
+}
+function makeFirebaseStore(ev, cfg){
+  firebase.initializeApp(cfg);
+  const db = firebase.firestore();
+  const root = db.collection("parties").doc(ev);
+  const reqs = root.collection("requests");
+  const FV = firebase.firestore.FieldValue;
+  const since = Date.now();
+  return {
+    kind: "firebase",
+    async addRequest(r){ const ref = await reqs.add({...r, votes:1, status:"pending", createdAt:Date.now()}); return ref.id; },
+    updateRequest(id, p){ return reqs.doc(id).update(p); },
+    vote(id){ return reqs.doc(id).update({votes: FV.increment(1)}); },
+    onRequests(f){ reqs.orderBy("createdAt","desc").limit(300).onSnapshot(s => f(s.docs.map(d => ({...d.data(), id:d.id}))), e => { console.error(e); toast("Can't reach the request database. Check the Firebase setup."); }); },
+    setSettings(s){ return root.set({settings:s}, {merge:true}); },
+    onSettings(f){ root.onSnapshot(d => f((d.data()||{}).settings||{})); },
+    setNow(n){ return root.set({now:n}, {merge:true}); },
+    onNow(f){ root.onSnapshot(d => f((d.data()||{}).now||null)); },
+    sendReaction(e){ return root.collection("reactions").add({emoji:e, at:Date.now()}); },
+    onReaction(f){ root.collection("reactions").where("at", ">", since).onSnapshot(s => s.docChanges().forEach(c => { if(c.type === "added") f(c.doc.data()); })); }
+  };
+}
+let store;
+try{ store = CONFIG.firebase && window.firebase ? makeFirebaseStore(CONFIG.eventCode, CONFIG.firebase) : makeLocalStore(CONFIG.eventCode); }
+catch(e){ console.error(e); store = makeLocalStore(CONFIG.eventCode); }
+
+function demoBanner(el){
+  const msgs = [];
+  if(store.kind === "local") msgs.push("Demo mode: requests only sync between tabs on this device. Add your Firebase config at the top of the file to let guests' phones connect.");
+  if(location.protocol === "file:") msgs.push("YouTube won't play from a file opened directly. Host this page (GitHub Pages works) or run a local server.");
+  el.innerHTML = msgs.map(m => `<div class="banner">${esc(m)}</div>`).join("");
+}
+
+function floatEmoji(e){
+  const s = document.createElement("span"); s.className = "float"; s.textContent = e;
+  s.style.left = (5 + Math.random()*85) + "vw";
+  document.body.appendChild(s); setTimeout(() => s.remove(), 3400);
+}
+
+const sortReqs = list => list.slice().sort((a,b) => (b.pinned?1:0)-(a.pinned?1:0) || (b.votes||0)-(a.votes||0) || a.createdAt-b.createdAt);
+const isOpen = r => r.status === "pending";
+
+/* ================= GUEST ================= */
+function startGuest(){
+  document.body.classList.add("guest", "playing");
+  document.title = "Request a song";
+  $("#guestView").classList.remove("hidden");
+  demoBanner($("#guestBanner"));
+  const myKey = "djbooth-me:" + CONFIG.eventCode;
+  const me = ls.get(myKey, {sent:0, voted:[], name:""});
+  let settings = {}, requests = [];
+  $("#fName").value = me.name || "";
+
+  const updateLeft = () => {
+    const limit = settings.limit || 3, left = Math.max(0, limit - me.sent);
+    $("#left").textContent = left ? `${left} request${left===1?"":"s"} left` : "You've used all your requests. Vote instead!";
+  };
+
+  store.onSettings(s => { settings = s || {}; $("#gParty").textContent = settings.party || CONFIG.partyName; updateLeft(); });
+  store.onNow(n => { $("#gNow").textContent = n && n.title ? n.title + (n.by ? ` (for ${n.by})` : "") : "Waiting for the first song"; });
+  store.onRequests(list => { requests = list; renderGuestList(); });
+
+  function renderGuestList(){
+    const open = sortReqs(requests.filter(isOpen)).slice(0, 20);
+    const played = requests.filter(r => r.status === "played").sort((a,b) => (b.playedAt||0)-(a.playedAt||0)).slice(0, 5);
+    const ul = $("#gReqs");
+    if(!open.length && !played.length){ ul.innerHTML = `<li class="muted">No requests yet. Be the first!</li>`; return; }
+    ul.innerHTML = open.map(r => {
+      const voted = me.voted.includes(r.id);
+      return `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}</div><div class="meta">${esc([r.artist, r.name && "from " + r.name].filter(Boolean).join(" · "))}</div></div>
+        <div style="text-align:right"><div class="votes">${r.votes||0}</div><button class="small ${voted?"ghost":"primary"}" data-vote="${esc(r.id)}" ${voted?"disabled":""}>${voted?"Voted":"+1"}</button></div></div></li>`;
+    }).join("") + played.map(r => `<li class="req played"><div class="song">${esc(r.song)}</div><div class="meta">Played ✓</div></li>`).join("");
+  }
+  $("#gReqs").addEventListener("click", async e => {
+    const id = e.target.dataset.vote; if(!id || me.voted.includes(id)) return;
+    me.voted.push(id); ls.set(myKey, me); renderGuestList();
+    try{ await store.vote(id); }catch{ toast("Vote didn't go through. Try again."); }
+  });
+
+  $("#reqForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const song = $("#fSong").value.trim(), artist = $("#fArtist").value.trim();
+    const name = $("#fName").value.trim(), dedication = $("#fDed").value.trim();
+    const link = $("#fLink").value.trim(), videoId = ytId(link);
+    if(!song){ $("#fSong").focus(); toast("Add a song title first."); return; }
+    if(link && !videoId){ toast("That link isn't a YouTube song link. Leave it blank if unsure."); return; }
+    if(isBlocked(song + " " + artist, settings.blocklist)){ toast("That one's on the naughty list 🎅 Pick another!", 4000); return; }
+    const dupe = requests.find(r => isOpen(r) && norm(r.song) === norm(song));
+    if(dupe){
+      if(!me.voted.includes(dupe.id)){ me.voted.push(dupe.id); ls.set(myKey, me); store.vote(dupe.id); }
+      toast("Someone already asked for that. Added your vote!"); e.target.reset(); $("#fName").value = name; return;
+    }
+    if(me.sent >= (settings.limit || 3)){ toast("You've used all your requests. Vote for others instead!"); return; }
+    try{
+      const id = await store.addRequest({song, artist, name, dedication, videoId: videoId || null});
+      me.sent++; me.name = name; me.voted.push(id); ls.set(myKey, me);
+      e.target.reset(); $("#fName").value = name; updateLeft(); renderGuestList();
+      toast("Request sent! 🎶");
+    }catch(err){ console.error(err); toast("Couldn't send it. Check your connection and try again."); }
+  });
+
+  let cooling = false;
+  $("#reacts").addEventListener("click", e => {
+    const b = e.target.closest("button"); if(!b || cooling) return;
+    const emoji = b.textContent.trim();
+    floatEmoji(emoji); store.sendReaction(emoji).catch(()=>{});
+    cooling = true; $("#reacts").querySelectorAll("button").forEach(x => x.disabled = true);
+    setTimeout(() => { cooling = false; $("#reacts").querySelectorAll("button").forEach(x => x.disabled = false); }, 2500);
+  });
+  updateLeft();
+}
+
+/* ================= DJ ================= */
+function startDJ(){
+  $("#djView").classList.remove("hidden");
+  demoBanner($("#djBanner"));
+  startSnow();
+  const SKEY = "djbooth-settings:" + CONFIG.eventCode;
+  let S = ls.get(SKEY, {party:CONFIG.partyName, playlist:"", ratio:2, limit:3, shuffle:true, auto:true, blocklist:"", key:""});
+  let requests = [], player = null, ready = false;
+  let playlist = [], plPos = 0, sinceReq = 0, current = null, lastVid = null;
+  let target = 80, fadeTimer = null, endFading = false, waitingForList = false;
+  const tried = new Set();
+
+  const guestUrl = location.href.split("#")[0] + "#guest";
+  try{ new QRCode($("#qr"), {text: guestUrl, width: 150, height: 150, colorDark:"#0A1A4F", colorLight:"#ffffff"}); }catch{ $("#qr").textContent = guestUrl; }
+  $("#openGuest").onclick = () => window.open(guestUrl, "_blank");
+
+  function applySettings(){
+    $("#djParty").textContent = S.party || CONFIG.partyName;
+    store.setSettings({party:S.party, blocklist:S.blocklist, limit:+S.limit||3}).catch(()=>{});
+  }
+  function openSettings(){
+    if($("#settings").open) return;
+    $("#sParty").value = S.party; $("#sPlaylist").value = S.playlist; $("#sRatio").value = S.ratio;
+    $("#sLimit").value = S.limit; $("#sShuffle").checked = !!S.shuffle; $("#sAuto").checked = !!S.auto;
+    $("#sBlock").value = S.blocklist; $("#sKey").value = S.key;
+    $("#settings").returnValue = "";
+    $("#settings").showModal();
+  }
+  $("#openSettings").onclick = openSettings;
+  $("#settings").addEventListener("close", () => {
+    if($("#settings").returnValue !== "save") return;
+    const oldPl = S.playlist;
+    S = {party:$("#sParty").value.trim(), playlist:$("#sPlaylist").value.trim(), ratio:Math.max(0, +$("#sRatio").value||0),
+         limit:Math.max(1, +$("#sLimit").value||3), shuffle:$("#sShuffle").checked, auto:$("#sAuto").checked,
+         blocklist:$("#sBlock").value.trim(), key:$("#sKey").value.trim()};
+    ls.set(SKEY, S); applySettings();
+    if(S.playlist !== oldPl){ playlist = []; plPos = 0; }
+    toast("Saved");
+    autoMatchAll(); renderReqs(); updateNext();
+  });
+  applySettings();
+  if(!S.playlist) setTimeout(openSettings, 400);
+
+  /* --- requests --- */
+  const eligible = r => isOpen(r) && r.videoId && !isBlocked(r.song+" "+r.artist, S.blocklist) && (S.auto || r.pinned);
+  const nextRequest = () => sortReqs(requests.filter(eligible))[0] || null;
+  store.onRequests(list => { requests = list; renderReqs(); autoMatchAll(); updateNext(); });
+
+  function renderReqs(){
+    const open = sortReqs(requests.filter(isOpen));
+    $("#reqCount").textContent = open.length ? `${open.length} waiting` : "";
+    const ul = $("#djReqs");
+    if(!open.length){ ul.innerHTML = `<li class="muted">No requests yet. Put the QR code where guests can see it.</li>`; return; }
+    ul.innerHTML = open.map(r => {
+      const blocked = isBlocked(r.song+" "+r.artist, S.blocklist);
+      const tag = blocked ? `<span class="tag warn">on do-not-play list</span>`
+        : r.pinned ? `<span class="tag pin">playing next</span>`
+        : r.videoId ? `<span class="tag ok">ready</span>` : `<span class="tag warn">needs a link</span>`;
+      const q = encodeURIComponent((r.song+" "+(r.artist||"")).trim());
+      return `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}${tag}</div>
+        <div class="meta">${esc([r.artist, r.name && "from " + r.name].filter(Boolean).join(" · "))}${r.matchedTitle?`<br>Matched: ${esc(r.matchedTitle)}`:""}</div>
+        ${r.dedication?`<div class="ded">“${esc(r.dedication)}”</div>`:""}</div><div class="votes">${r.votes||0}</div></div>
+        <div class="actions">
+          ${r.videoId && !r.pinned ? `<button class="small primary" data-act="pin" data-id="${esc(r.id)}">Play next</button>`:""}
+          <button class="small" data-act="link" data-id="${esc(r.id)}">${r.videoId?"Change link":"Add link"}</button>
+          <a class="small" href="https://music.youtube.com/search?q=${q}" target="_blank" rel="noopener" style="align-self:center">Find it</a>
+          <button class="small" data-act="veto" data-id="${esc(r.id)}">Veto</button>
+        </div></li>`;
+    }).join("");
+  }
+  $("#djReqs").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-act]"); if(!b) return;
+    const id = b.dataset.id, act = b.dataset.act;
+    if(act === "pin"){ await store.updateRequest(id, {pinned:true}); toast("Up next!"); }
+    if(act === "veto"){ await store.updateRequest(id, {status:"vetoed"}); }
+    if(act === "link"){
+      const url = prompt("Paste a YouTube or YouTube Music link for this song:");
+      if(url === null) return;
+      const v = ytId(url);
+      if(!v){ toast("That doesn't look like a YouTube song link."); return; }
+      await store.updateRequest(id, {videoId:v, matchedTitle:null});
+    }
+    updateNext();
+  });
+
+  async function autoMatchAll(){
+    if(!S.key) return;
+    for(const r of requests){
+      if(!isOpen(r) || r.videoId || tried.has(r.id)) continue;
+      tried.add(r.id);
+      try{
+        const q = encodeURIComponent(`${r.song} ${r.artist||""} audio`);
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=1&q=${q}&key=${encodeURIComponent(S.key)}`);
+        const data = await res.json();
+        const hit = data.items && data.items[0];
+        if(hit) await store.updateRequest(r.id, {videoId:hit.id.videoId, matchedTitle:hit.snippet.title});
+        else if(data.error) { toast("YouTube search failed: " + (data.error.message||"check the API key")); return; }
+      }catch(err){ console.error(err); }
+    }
+  }
+
+  /* --- player --- */
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player("yt", {
+      playerVars:{playsinline:1, rel:0, modestbranding:1},
+      events:{
+        onReady:() => { ready = true; player.setVolume(target); },
+        onStateChange: onState,
+        onError: e => {
+          const why = [101,150].includes(e.data) ? "isn't allowed to play outside YouTube" : "couldn't be loaded";
+          toast(`Skipped a song that ${why}.`); setTimeout(playNext, 800);
+        }
+      }
+    });
+  };
+  const tag = document.createElement("script"); tag.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(tag);
+
+  function ramp(to, ms, done){
+    clearInterval(fadeTimer);
+    if(!player || !player.getVolume){ done && done(); return; }
+    const from = player.getVolume(), steps = Math.max(1, Math.round(ms/50)); let i = 0;
+    fadeTimer = setInterval(() => { i++; player.setVolume(Math.round(from + (to-from)*i/steps));
+      if(i >= steps){ clearInterval(fadeTimer); done && done(); } }, 50);
+  }
+
+  function loadPlaylist(){
+    const id = playlistId(S.playlist);
+    if(!id){ openSettings(); toast("Add a playlist link first."); return; }
+    waitingForList = true;
+    player.cuePlaylist({list:id, listType:"playlist"});
+    setTimeout(() => { if(waitingForList){ waitingForList = false; toast("Couldn't load that playlist. Make sure it's public or unlisted."); } }, 12000);
+  }
+  function grabList(tries = 0){
+    const ids = player.getPlaylist && player.getPlaylist();
+    if(ids && ids.length){
+      waitingForList = false;
+      playlist = ids.slice();
+      if(S.shuffle) for(let i = playlist.length-1; i > 0; i--){ const j = Math.floor(Math.random()*(i+1)); [playlist[i],playlist[j]] = [playlist[j],playlist[i]]; }
+      plPos = 0; toast(`Loaded ${playlist.length} songs`); playNext();
+    } else if(tries < 20) setTimeout(() => grabList(tries+1), 300);
+  }
+
+  function playNext(){
+    const req = nextRequest();
+    const playReqNow = req && (req.pinned || !playlist.length || (S.ratio > 0 && sinceReq >= S.ratio) || S.ratio === 0);
+    if(playReqNow){
+      current = {type:"request", req}; sinceReq = 0;
+      store.updateRequest(req.id, {status:"played", pinned:false, playedAt:Date.now()}).catch(()=>{});
+      player.loadVideoById(req.videoId);
+    } else if(playlist.length){
+      if(plPos >= playlist.length) plPos = 0;
+      current = {type:"playlist", index:plPos}; sinceReq++;
+      player.loadVideoById(playlist[plPos++]);
+    } else {
+      current = null; setStage(null);
+    }
+    updateNext();
+  }
+
+  function onState(e){
+    if(e.data === YT.PlayerState.CUED && waitingForList){ grabList(); return; }
+    if(e.data === YT.PlayerState.ENDED){ playNext(); return; }
+    const playing = e.data === YT.PlayerState.PLAYING;
+    $("#bigCookie").classList.toggle("spinning", playing);
+    document.body.classList.toggle("playing", playing);
+    $("#btnPause").textContent = playing ? "Pause" : "Resume";
+    if(playing){
+      const vd = player.getVideoData ? player.getVideoData() : {};
+      if(vd.video_id && vd.video_id !== lastVid){
+        lastVid = vd.video_id; endFading = false;
+        player.setVolume(0); ramp(target, 1500);
+        setStage(vd.title || "Untitled");
+      }
+    }
+  }
+
+  function setStage(title){
+    const req = current && current.type === "request" ? current.req : null;
+    $("#nowKind").textContent = !title ? "Nothing playing yet" : req ? "Guest request" : current ? `From the playlist · ${current.index+1} of ${playlist.length}` : "Now playing";
+    $("#nowTitle").textContent = title || "Load a playlist to start the party";
+    $("#cookieLabel").textContent = !title ? "press play" : req ? "guest request" : "now spinning";
+    $("#nowBy").classList.toggle("hidden", !req || !req.name);
+    $("#nowBy").textContent = req && req.name ? `Requested by ${req.name}` : "";
+    $("#nowDed").classList.toggle("hidden", !req || !req.dedication);
+    $("#nowDed").textContent = req && req.dedication ? `“${req.dedication}”` : "";
+    if(req && req.dedication) shout(`${req.name ? req.name + ": " : ""}“${req.dedication}”`);
+    store.setNow(title ? {title, by: req && req.name || "", at: Date.now()} : null).catch(()=>{});
+  }
+  function shout(text){
+    const s = document.createElement("div"); s.className = "shout"; s.textContent = text;
+    document.body.appendChild(s); setTimeout(() => s.remove(), 9000);
+  }
+  function updateNext(){
+    const req = nextRequest();
+    let txt = "";
+    if(req && (req.pinned || !playlist.length || sinceReq >= S.ratio)) txt = `Up next: “${req.song}”${req.name?` for ${req.name}`:""}`;
+    else if(playlist.length) txt = `Up next: playlist song ${((plPos) % playlist.length)+1}` + (req ? ` · request “${req.song}” coming in ${Math.max(1, S.ratio - sinceReq)}` : "");
+    $("#nextUp").textContent = txt;
+  }
+
+  // fade out at the end of each song
+  setInterval(() => {
+    if(!ready || !player.getDuration || player.getPlayerState() !== YT.PlayerState.PLAYING) return;
+    const d = player.getDuration(), t = player.getCurrentTime();
+    if(d > 15 && d - t < 2.6 && !endFading){ endFading = true; ramp(0, 2300); }
+  }, 250);
+
+  $("#btnStart").onclick = () => {
+    if(!ready){ toast("The player is still loading. Try again in a second."); return; }
+    if(!playlistId(S.playlist)){ openSettings(); toast("Add a playlist link first."); return; }
+    $("#btnStart").textContent = "Reload playlist";
+    $("#btnPause").classList.remove("hidden");
+    playlist = []; loadPlaylist();
+  };
+  $("#btnPause").onclick = () => {
+    if(!ready) return;
+    player.getPlayerState() === YT.PlayerState.PLAYING ? ramp(0, 500, () => player.pauseVideo()) : (player.playVideo(), ramp(target, 800));
+  };
+  $("#btnSkip").onclick = () => { if(ready) ramp(0, 600, playNext); };
+  $("#vol").oninput = e => { target = +e.target.value; if(ready){ clearInterval(fadeTimer); fadeTimer = null; player.setVolume(target); } };
+
+  store.onReaction(r => floatEmoji(r.emoji));
+  document.addEventListener("keydown", e => {
+    if(e.target.matches("input,textarea,button,a") || $("#settings").open) return;
+    if(e.key === " "){ e.preventDefault(); $("#btnPause").click(); }
+    if(e.key === "ArrowRight") $("#btnSkip").click();
+  });
+}
+
+/* ---------------- route ---------------- */
+location.hash === "#guest" ? startGuest() : startDJ();
+window.addEventListener("hashchange", () => location.reload());
+</script>
+</body>
+</html>

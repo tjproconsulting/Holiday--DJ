@@ -19,8 +19,10 @@
    doNotPlay:  songs or artists to refuse, separated by commas.
    NEVER put the YouTube API key or the PIN in this file. Both go in
    the "Set up" window and stay in that laptop's browser.
-   logoUrl:    optional. Path to a logo file the hotel gives you,
-               e.g. "hotel-logo.svg" sitting next to this page.
+   logoUrl:    the logo in the middle of the cookie. Upload the hotel's
+               file next to this page as hotel-logo.png or hotel-logo.svg
+               and it appears by itself. Only fill this in if the file
+               has a different name.
    firebase:   paste your Firebase web config object here to let guests'
                phones talk to the DJ laptop. Leave null for demo mode
                (works between tabs on one device only).            */
@@ -101,7 +103,6 @@ header.top{display:flex;align-items:center;justify-content:space-between;gap:1re
 header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:-.01em}
 .sub{color:var(--muted);font-weight:600}
 .title-row{display:flex;align-items:center;gap:1rem}
-.logo{background:#fff;border-radius:10px;padding:8px 10px;height:64px;width:auto;max-width:180px;object-fit:contain}
 
 /* ---- DJ layout ---- */
 .dj-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:1rem}
@@ -117,7 +118,11 @@ header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:
   box-shadow:0 0 0 3px #FFE2B0;overflow:hidden}
 .cookie.mini{width:72px;filter:none}
 .cookie.mini .label{font-size:0;padding:0;box-shadow:0 0 0 2px #FFE2B0}
-.spinning{animation:spin 3.2s linear infinite}
+/* the cookie turns, the middle stays upright so the logo is always readable */
+.spinning svg{animation:spin 3.2s linear infinite}
+.cookie .label.has-logo{inset:26%;background:#fff;padding:0}
+.label.has-logo img{width:74%;height:74%;object-fit:contain;display:block}
+.label.has-logo #cookieText{display:none}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 .now-title{font-family:var(--display);font-weight:800;font-size:clamp(1.3rem,3vw,2.1rem);line-height:1.15;overflow-wrap:anywhere}
@@ -127,7 +132,9 @@ header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:
 .controls{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:1.1rem}
 .controls input[type=range]{width:130px;accent-color:var(--amber);padding:0;border:0;background:none}
 /* the violet outline echoes the light band on the hotel's facade */
-.video{margin-top:1.1rem;border-radius:6px;overflow:hidden;aspect-ratio:16/9;background:#000;max-width:100%;
+.deck{display:flex;justify-content:space-between;align-items:flex-end;gap:1rem;flex-wrap:wrap;margin-top:1.1rem}
+.deck .controls{margin-top:0;flex:1 1 240px}
+.video{flex:none;box-sizing:content-box;width:300px;height:200px;border-radius:6px;overflow:hidden;background:#000;
   border:3px solid var(--violet);box-shadow:0 0 22px rgba(155,123,255,.45)}
 .video iframe,.video #yt{width:100%;height:100%;display:block}
 
@@ -152,7 +159,6 @@ header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:
 .guest .wrap{max-width:560px}
 .guest-hero{text-align:center;padding:1rem 0 .4rem}
 .guest-hero h1{font-size:clamp(2rem,9vw,3rem);font-weight:900}
-.guest-hero .logo{margin:0 auto .8rem;display:block}
 .guest-hero p{margin:.6rem 0 0}
 .mini-now{display:flex;align-items:center;gap:.9rem;margin:0 0 1rem}
 .mini-now .t{font-weight:800;overflow-wrap:anywhere}
@@ -169,8 +175,30 @@ header.top h1{font-size:clamp(1.8rem,4.4vw,3rem);font-weight:900;letter-spacing:
 @keyframes rise{0%{transform:translateY(0) scale(.7);opacity:0}10%{opacity:1}100%{transform:translateY(-85vh) scale(1.3);opacity:0}}
 @keyframes fadeout{to{opacity:0}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(1rem + env(safe-area-inset-bottom,0px));background:#FFF6E5;color:#0A1A4F;font-weight:800;padding:.7rem 1.1rem;border-radius:8px;z-index:60;width:max-content;max-width:92vw;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)}
-.shout{position:fixed;inset:auto 0 0 0;padding:1.1rem 1.2rem calc(1.1rem + env(safe-area-inset-bottom,0px));background:var(--amber);color:#0A1A4F;font-family:var(--display);font-size:clamp(1.2rem,3vw,2rem);font-weight:800;line-height:1.25;text-align:center;z-index:40;overflow-wrap:anywhere;animation:slide .4s ease-out}
-@keyframes slide{from{transform:translateY(100%)}}
+.shout{position:fixed;inset:0 0 auto 0;padding:1.1rem 1.2rem;background:var(--amber);color:#0A1A4F;font-family:var(--display);font-size:clamp(1.2rem,3vw,2rem);font-weight:800;line-height:1.25;text-align:center;z-index:40;overflow-wrap:anywhere;animation:slide .4s ease-out}
+@keyframes slide{from{transform:translateY(-100%)}}
+
+/* ---- big screen (no player here, just the show) ---- */
+.screen .deck,.screen .dj-only{display:none!important}
+.screen .wrap{max-width:none;padding:1.5vw 3vw}
+.screen header.top h1{font-size:clamp(2.4rem,5vw,6rem)}
+.screen .sub{font-size:clamp(1rem,1.5vw,1.8rem)}
+.screen .dj-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:2vw}
+.screen .panel{padding:1.8vw}
+.screen .dj-grid>.panel{display:grid;align-items:center;min-height:62vh}
+.screen .stage{gap:2.5vw}
+.screen .cookie{width:clamp(260px,27vw,620px)}
+.screen .cookie .label{font-size:clamp(1rem,1.5vw,2rem)}
+.screen .now-title{font-size:clamp(1.8rem,3.2vw,4.4rem)}
+.screen #nowKind,.screen .next-up{font-size:clamp(1rem,1.3vw,1.7rem)}
+.screen .req-by,.screen .dedication{font-size:clamp(1.1rem,1.7vw,2.2rem)}
+.screen .qr-card h2{font-size:clamp(1.5rem,2.3vw,3rem)}
+.screen .qr-card p{font-size:clamp(1rem,1.2vw,1.6rem)!important}
+.screen .qr-box canvas,.screen .qr-box img{width:clamp(170px,14vw,320px)!important;height:auto!important}
+.screen .req-list{max-height:none;overflow:hidden}
+.screen .req .song{font-size:clamp(1rem,1.3vw,1.7rem)}
+.screen .shout{font-size:clamp(1.8rem,3.4vw,4.4rem);inset:auto 0 0 0}
+@media (max-width:900px){.screen .dj-grid{grid-template-columns:minmax(0,1fr)}.screen .dj-grid>.panel{min-height:0}}
 
 dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:560px;width:calc(100% - 2rem);padding:1.3rem}
 dialog::backdrop{background:rgba(3,7,26,.72)}
@@ -182,7 +210,7 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
 .locked .needs-unlock{display:none!important}
 .locked .video{pointer-events:none}
 @media (prefers-reduced-motion:reduce){
-  .spinning,.playing .bulb,.shout{animation:none}
+  .spinning svg,.playing .bulb,.shout{animation:none}
   .float{animation:fadeout 2s forwards;bottom:20vh}
 }
 </style>
@@ -196,23 +224,24 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
   <div id="djBanner"></div>
   <header class="top">
     <div class="title-row">
-      <img class="logo hidden" data-logo alt="">
       <div>
         <h1 id="djParty">Holiday Party</h1>
         <div class="sub" data-venue></div>
       </div>
     </div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-      <button class="ghost small needs-unlock" id="openGuest">Open guest page</button>
-      <button class="ghost small needs-unlock" id="openSettings">Set up</button>
-      <button class="ghost small hidden" id="btnLock">Lock</button>
+      <button class="ghost small hidden" id="btnFull">Full screen</button>
+      <button class="small dj-only" id="openScreen">Open big screen</button>
+      <button class="ghost small needs-unlock dj-only" id="openGuest">Open guest page</button>
+      <button class="ghost small needs-unlock dj-only" id="openSettings">Set up</button>
+      <button class="ghost small hidden dj-only" id="btnLock">Lock</button>
     </div>
   </header>
 
   <div class="dj-grid">
     <section class="panel">
       <div class="stage">
-        <div class="cookie" id="bigCookie"><div class="label" id="cookieLabel">press play</div></div>
+        <div class="cookie" id="bigCookie"><div class="label" id="cookieLabel"><span id="cookieText">press play</span></div></div>
         <div>
           <div class="muted" id="nowKind">Nothing playing yet</div>
           <div class="now-title" id="nowTitle">Load a playlist to start the party</div>
@@ -221,6 +250,7 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
           <div class="next-up" id="nextUp"></div>
         </div>
       </div>
+      <div class="deck">
       <div class="controls">
         <button class="primary" id="btnStart">Start the party</button>
         <button id="btnPause" class="hidden needs-unlock">Pause</button>
@@ -229,6 +259,7 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
         <input class="needs-unlock" type="range" id="vol" min="0" max="100" value="80">
       </div>
       <div class="video"><div id="yt"></div></div>
+      </div>
     </section>
 
     <aside class="side">
@@ -254,7 +285,6 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
 <div id="guestView" class="wrap hidden">
   <div id="guestBanner"></div>
   <div class="guest-hero">
-    <img class="logo hidden" data-logo alt="">
     <h1 id="gParty">Holiday Party</h1>
     <div class="sub" data-venue></div>
   </div>
@@ -438,7 +468,13 @@ function startSnow(){
   })(0);
 }
 document.querySelectorAll("[data-venue]").forEach(e => e.textContent = CONFIG.venue || "");
-if(CONFIG.logoUrl) document.querySelectorAll("[data-logo]").forEach(i => { i.onload = () => i.classList.remove("hidden"); i.alt = CONFIG.venue || "Venue logo"; i.src = CONFIG.logoUrl; });
+(function cookieLogo(){
+  const names = CONFIG.logoUrl ? [CONFIG.logoUrl] : ["hotel-logo.png", "hotel-logo.svg"], img = new Image();
+  img.alt = CONFIG.venue || "Venue logo";
+  img.onload = () => { const l = $("#cookieLabel"); l.classList.add("has-logo"); l.replaceChildren(img, $("#cookieText")); };
+  img.onerror = () => { if(names.length) img.src = names.shift(); };
+  img.src = names.shift();
+})();
 
 /* ---------------- shared store (Firebase or demo) ---------------- */
 function makeLocalStore(ev){
@@ -505,7 +541,7 @@ function demoBanner(el){
 
 function floatEmoji(e){
   const s = document.createElement("span"); s.className = "float"; s.textContent = e;
-  s.style.left = (5 + Math.random()*85) + "vw";
+  s.style.left = (document.querySelector("#djView:not(.hidden)") && !document.body.classList.contains("screen") ? 58 + Math.random()*36 : 5 + Math.random()*85) + "vw";
   document.body.appendChild(s); setTimeout(() => s.remove(), 3400);
 }
 
@@ -586,6 +622,57 @@ function startGuest(){
   updateLeft();
 }
 
+function drawQR(size){
+  const url = location.href.split("#")[0] + "#guest";
+  try{ new QRCode($("#qr"), {text:url, width:size, height:size, colorDark:"#0A1A4F", colorLight:"#ffffff"}); }catch{ $("#qr").textContent = url; }
+  return url;
+}
+function shout(text){
+  document.querySelectorAll(".shout").forEach(x => x.remove());
+  const s = document.createElement("div"); s.className = "shout"; s.textContent = text;
+  document.body.appendChild(s); setTimeout(() => s.remove(), 9000);
+}
+
+/* ================= BIG SCREEN =================
+   Follows the DJ page live. The music and the YouTube player stay on the DJ page. */
+function startScreen(){
+  document.body.classList.add("screen");
+  document.title = "Holiday Party · Big screen";
+  $("#djView").classList.remove("hidden");
+  if(store.kind === "local") demoBanner($("#djBanner"));
+  startSnow(); drawQR(320);
+  let settings = {}, requests = [], lastAt = null;
+  store.onSettings(s => { settings = s || {}; $("#djParty").textContent = settings.party || CONFIG.partyName; render(); });
+  store.onRequests(l => { requests = l; render(); });
+  store.onReaction(r => { if(EMOJIS.includes(r.emoji)) floatEmoji(r.emoji); });
+  store.onNow(n => {
+    n = n || {};
+    const by = okName({name:n.by}, settings.words), ded = okDed({dedication:n.ded}, settings.words), on = !!n.title && !n.paused;
+    $("#nowKind").textContent = n.title ? (n.kind === "request" ? "Guest request" : "Now playing") : "Starting soon";
+    $("#nowTitle").textContent = n.title || "Scan the code to request the first song";
+    $("#cookieText").textContent = n.title ? "now spinning" : "starting soon";
+    $("#nowBy").textContent = by ? "Requested by " + by : ""; $("#nowBy").classList.toggle("hidden", !by);
+    $("#nowDed").textContent = ded ? "“" + ded + "”" : ""; $("#nowDed").classList.toggle("hidden", !ded);
+    $("#nextUp").textContent = n.next && !strong(n.next) ? "Up next: " + n.next : "";
+    $("#bigCookie").classList.toggle("spinning", on); document.body.classList.toggle("playing", on);
+    if(lastAt !== null && n.at && n.at !== lastAt && ded) shout((by ? by + ": " : "") + "“" + ded + "”");
+    lastAt = n.at || 0;
+  });
+  function render(){
+    const open = sortReqs(requests.filter(r => isOpen(r) && !badSong(r) && !isBlocked(r.song+" "+r.artist, settings.blocklist)));
+    $("#reqCount").textContent = open.length ? open.length + " waiting" : "";
+    $("#djReqs").innerHTML = open.length ? open.slice(0,4).map(r => `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}</div>
+      <div class="meta">${esc([r.artist, okName(r, settings.words) && "from " + r.name].filter(Boolean).join(" · "))}</div></div><div class="votes">${r.votes||0}</div></div></li>`).join("")
+      : `<li class="muted">No requests yet. Be the first!</li>`;
+  }
+  const full = $("#btnFull"); full.classList.remove("hidden");
+  full.onclick = () => document.documentElement.requestFullscreen().catch(() => {});
+  document.addEventListener("fullscreenchange", () => full.classList.toggle("hidden", !!document.fullscreenElement));
+  let wake = null;
+  const awake = async () => { if(document.visibilityState === "visible" && (!wake || wake.released)) try{ wake = await navigator.wakeLock.request("screen"); }catch{} };
+  awake(); setInterval(awake, 15000);
+}
+
 /* ================= DJ ================= */
 function startDJ(){
   $("#djView").classList.remove("hidden");
@@ -595,14 +682,15 @@ function startDJ(){
   const saved = ls.get(SKEY, null);
   let S = {party:CONFIG.partyName, ratio:2, limit:3, shuffle:true, auto:true, safe:true, words:"", key:"", pin:"", ...(saved||{})};
   S.playlist = S.playlist || CONFIG.playlist || ""; S.blocklist = S.blocklist || CONFIG.doNotPlay || "";
+  let live = null, liveSent = "", liveTimer = null;
   let started = false, userPaused = false, matching = false, holdUntil = 0, errorsInRow = 0;
   let requests = [], player = null, ready = false;
   let playlist = [], plPos = 0, sinceReq = 0, current = null, lastVid = null;
   let target = 80, fadeTimer = null, endFading = false, waitingForList = false;
   const tried = new Set();
 
-  const guestUrl = location.href.split("#")[0] + "#guest";
-  try{ new QRCode($("#qr"), {text: guestUrl, width: 150, height: 150, colorDark:"#0A1A4F", colorLight:"#ffffff"}); }catch{ $("#qr").textContent = guestUrl; }
+  const guestUrl = drawQR(150);
+  $("#openScreen").onclick = () => window.open(location.href.split("#")[0] + "#screen", "djscreen", "popup,width=1280,height=720");
   $("#openGuest").onclick = () => window.open(guestUrl, "_blank");
 
   // Guests' phones only get new settings on Save or Start, so just opening this page elsewhere changes nothing.
@@ -812,6 +900,7 @@ function startDJ(){
   }
 
   function playNext(){
+    lastVid = null;   // so a repeated song still fades back in
     const req = nextRequest();
     const playReqNow = req && (req.pinned || !playlist.length || (S.ratio > 0 && sinceReq >= S.ratio) || S.ratio === 0);
     if(playReqNow){
@@ -835,6 +924,7 @@ function startDJ(){
     $("#bigCookie").classList.toggle("spinning", playing);
     document.body.classList.toggle("playing", playing);
     $("#btnPause").textContent = playing ? "Pause" : "Resume";
+    if(live) broadcast();
     if(playing){
       errorsInRow = 0;
       const vd = player.getVideoData ? player.getVideoData() : {};
@@ -851,17 +941,24 @@ function startDJ(){
     const req = raw && {...raw, name:okName(raw, S.words), dedication:okDed(raw, S.words)};
     $("#nowKind").textContent = !title ? "Nothing playing yet" : req ? "Guest request" : current ? `From the playlist · ${current.index+1} of ${playlist.length}` : "Now playing";
     $("#nowTitle").textContent = title || "Load a playlist to start the party";
-    $("#cookieLabel").textContent = !title ? "press play" : req ? "guest request" : "now spinning";
+    $("#cookieText").textContent = !title ? "press play" : req ? "guest request" : "now spinning";
     $("#nowBy").classList.toggle("hidden", !req || !req.name);
     $("#nowBy").textContent = req && req.name ? `Requested by ${req.name}` : "";
     $("#nowDed").classList.toggle("hidden", !req || !req.dedication);
     $("#nowDed").textContent = req && req.dedication ? `“${req.dedication}”` : "";
     if(req && req.dedication) shout(`${req.name ? req.name + ": " : ""}“${req.dedication}”`);
-    store.setNow(title ? {title, by: req && req.name || "", at: Date.now()} : null).catch(()=>{});
+    live = title ? {title, by: req && req.name || "", ded: req && req.dedication || "", kind: req ? "request" : "playlist", at: Date.now()} : null;
+    broadcast();
   }
-  function shout(text){
-    const s = document.createElement("div"); s.className = "shout"; s.textContent = text;
-    document.body.appendChild(s); setTimeout(() => s.remove(), 9000);
+  // one small shared record keeps the big screen and guests' phones up to date
+  function broadcast(){
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      const r = nextRequest(), soon = r && (r.pinned || !playlist.length || sinceReq >= S.ratio);
+      const msg = live ? {...live, paused:!document.body.classList.contains("playing"), next: soon ? r.song : ""} : null;
+      const j = JSON.stringify(msg); if(j === liveSent) return;
+      liveSent = j; store.setNow(msg).catch(() => { liveSent = ""; });
+    }, 700);
   }
   function updateNext(){
     const req = nextRequest();
@@ -869,6 +966,7 @@ function startDJ(){
     if(req && (req.pinned || !playlist.length || sinceReq >= S.ratio)) txt = `Up next: “${req.song}”${okName(req, S.words)?` for ${req.name}`:""}`;
     else if(playlist.length) txt = `Up next: playlist song ${((plPos) % playlist.length)+1}` + (req ? ` · request “${req.song}” coming in ${Math.max(1, S.ratio - sinceReq)}` : "");
     $("#nextUp").textContent = txt;
+    if(live) broadcast();
   }
 
   // fade out at the end of each song
@@ -927,7 +1025,7 @@ function startDJ(){
 }
 
 /* ---------------- route ---------------- */
-location.hash === "#guest" ? startGuest() : startDJ();
+location.hash === "#guest" ? startGuest() : location.hash === "#screen" ? startScreen() : startDJ();
 window.addEventListener("hashchange", () => location.reload());
 </script>
 </body>

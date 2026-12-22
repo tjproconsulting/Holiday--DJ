@@ -312,7 +312,7 @@ dialog{max-height:calc(100vh - 2rem);overflow:auto}
         </div>
         <label for="fName">Your name</label><input id="fName" maxlength="40" autocomplete="name">
         <label for="fDed">Holiday shout-out (optional, shown on the big screen)</label><textarea id="fDed" rows="2" maxlength="140"></textarea>
-        <label for="fLink">YouTube link (optional, helps the DJ find it)</label><input id="fLink" inputmode="url" placeholder="Paste from YouTube or YouTube Music">
+        <label for="fLink" class="hidden">YouTube link (optional, helps the DJ find it)</label><input id="fLink" class="hidden" inputmode="url" placeholder="Paste from YouTube or YouTube Music">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1rem;gap:.5rem;flex-wrap:wrap">
           <span class="muted" id="left"></span>
           <button class="primary" type="submit">Send request</button>
@@ -818,14 +818,14 @@ function startDJ(){
     catch(e){ toast(e.api ? "YouTube key problem: " + e.message.replace(/<[^>]+>/g,"") : "Couldn't reach YouTube to test the key.", 9000); }
   }
   const secs = iso => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso||"") || []; return (+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0); };
-  // first video that can play here, runs 1 to 8 minutes, isn't age-restricted and has a clean title
+  // first video that can play here, runs 1 to 10.5 minutes (room for American Pie and Free Bird), isn't age-restricted and has a clean title
   async function pickGood(ids, musicOnly){
     if(!ids.length) return null;
     const items = await yt("videos", {part:"snippet,contentDetails,status", id:ids.join(",")});
     return ids.map(id => items.find(v => v.id === id)).find(v => {
       if(!v || !v.status || v.status.embeddable === false) return false;
       const len = secs(v.contentDetails.duration), title = v.snippet.title;
-      if(len < 60 || len > 480 || (v.contentDetails.contentRating||{}).ytRating === "ytAgeRestricted") return false;
+      if(len < 60 || len > 630 || (v.contentDetails.contentRating||{}).ytRating === "ytAgeRestricted") return false;
       if(strong(title) || (/\bexplicit\b|\buncensored\b/i.test(title)) || isBlocked(title, S.blocklist)) return false;
       return !musicOnly || v.snippet.categoryId === "10";
     }) || null;
@@ -835,17 +835,17 @@ function startDJ(){
     matching = true;
     try{
       for(;;){
-        const r = sortReqs(requests).find(r => isOpen(r) && !tried.has(r.id) && !r.noMatch && !badSong(r)
+        const r = sortReqs(requests).find(r => isOpen(r) && !tried.has(r.id) && r.noMatch !== 2 && !badSong(r)
           && !isBlocked(r.song+" "+r.artist, S.blocklist) && (!r.videoId || (S.safe && !r.ok)));
         if(!r) break;
         tried.add(r.id);
         try{
           let hit = r.videoId ? await pickGood([r.videoId], true) : null;
           if(!hit){
-            const found = await yt("search", {part:"snippet", type:"video", videoEmbeddable:"true", safeSearch:"strict", maxResults:"6", q:`${r.song} ${r.artist||""} clean audio`});
+            const found = await yt("search", {part:"snippet", type:"video", videoEmbeddable:"true", safeSearch:"strict", maxResults:"10", q:`${r.song} ${r.artist||""} clean audio`});
             hit = await pickGood(found.map(i => i.id.videoId).filter(Boolean), false);
           }
-          await store.updateRequest(r.id, hit ? {videoId:hit.id, matchedTitle:hit.snippet.title, ok:true} : {videoId:null, noMatch:true});
+          await store.updateRequest(r.id, hit ? {videoId:hit.id, matchedTitle:hit.snippet.title, ok:true, noMatch:false} : {videoId:null, noMatch:2});
         }catch(err){
           console.error(err.message); tried.delete(r.id);
           holdUntil = Date.now() + (err.quota ? 1800000 : err.api ? 300000 : 30000);   // try again later by itself

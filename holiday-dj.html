@@ -15,6 +15,10 @@
                the wedding's so requests never mix.
    partyName:  default headline (can also be changed under "Set up").
    venue:      line shown under the headline.
+   playlist:   the YouTube Music playlist link (public or unlisted).
+   doNotPlay:  songs or artists to refuse, separated by commas.
+   NEVER put the YouTube API key or the PIN in this file. Both go in
+   the "Set up" window and stay in that laptop's browser.
    logoUrl:    optional. Path to a logo file the hotel gives you,
                e.g. "hotel-logo.svg" sitting next to this page.
    firebase:   paste your Firebase web config object here to let guests'
@@ -24,6 +28,8 @@ const CONFIG = {
   eventCode: "doubletree-holiday-2026",
   partyName: "Holiday Party",
   venue: "DoubleTree by Hilton Calgary North",
+  playlist: "",      // <-- paste your YouTube Music playlist link between the quotes
+  doNotPlay: "",     // optional, e.g. "baby shark, macarena"
   logoUrl: "",
   firebase: {
   apiKey: "AIzaSyD5tydDcOHY5TTbBdh5WVrVcf2IyouEFAc",
@@ -170,6 +176,11 @@ dialog{background:var(--surface);color:var(--text);border:1px solid var(--line);
 dialog::backdrop{background:rgba(3,7,26,.72)}
 .check{display:flex;gap:.5rem;align-items:center;margin-top:.8rem;color:var(--text);font-weight:600}
 .check input{width:auto}
+.mask{-webkit-text-security:disc}
+.hint{font-size:.82rem;color:var(--muted);margin:.3rem 0 0}
+dialog{max-height:calc(100vh - 2rem);overflow:auto}
+.locked .needs-unlock{display:none!important}
+.locked .video{pointer-events:none}
 @media (prefers-reduced-motion:reduce){
   .spinning,.playing .bulb,.shout{animation:none}
   .float{animation:fadeout 2s forwards;bottom:20vh}
@@ -192,8 +203,9 @@ dialog::backdrop{background:rgba(3,7,26,.72)}
       </div>
     </div>
     <div style="display:flex;gap:.5rem;flex-wrap:wrap">
-      <button class="ghost small" id="openGuest">Open guest page</button>
-      <button class="ghost small" id="openSettings">Set up</button>
+      <button class="ghost small needs-unlock" id="openGuest">Open guest page</button>
+      <button class="ghost small needs-unlock" id="openSettings">Set up</button>
+      <button class="ghost small hidden" id="btnLock">Lock</button>
     </div>
   </header>
 
@@ -211,10 +223,10 @@ dialog::backdrop{background:rgba(3,7,26,.72)}
       </div>
       <div class="controls">
         <button class="primary" id="btnStart">Start the party</button>
-        <button id="btnPause" class="hidden">Pause</button>
-        <button id="btnSkip">Skip</button>
-        <label style="margin:0 0 0 .4rem" for="vol">Volume</label>
-        <input type="range" id="vol" min="0" max="100" value="80">
+        <button id="btnPause" class="hidden needs-unlock">Pause</button>
+        <button id="btnSkip" class="needs-unlock">Skip</button>
+        <label class="needs-unlock" style="margin:0 0 0 .4rem" for="vol">Volume</label>
+        <input class="needs-unlock" type="range" id="vol" min="0" max="100" value="80">
       </div>
       <div class="video"><div id="yt"></div></div>
     </section>
@@ -297,12 +309,31 @@ dialog::backdrop{background:rgba(3,7,26,.72)}
     </div>
     <label class="check"><input type="checkbox" id="sShuffle"> Shuffle the playlist</label>
     <label class="check"><input type="checkbox" id="sAuto" checked> Auto-DJ: play matched requests without my approval</label>
+    <label class="check"><input type="checkbox" id="sSafe" checked> Unattended mode: check every song first and restart playback if it stalls</label>
     <label for="sBlock">Do-not-play list (comma separated words or titles)</label>
     <textarea id="sBlock" rows="2" placeholder="baby shark, chicken dance, macarena"></textarea>
-    <label for="sKey">YouTube Data API key (optional: auto-finds requested songs)</label><input id="sKey" placeholder="AIza...">
+    <label for="sWords">Extra blocked words for shout-outs (comma separated)</label><input id="sWords" autocomplete="off">
+    <p class="hint">Common swear words, slurs, links and phone numbers are already blocked.</p>
+    <label for="sKey">YouTube Data API key (finds requested songs)</label><input id="sKey" class="mask" autocomplete="off" spellcheck="false">
+    <label class="check hidden" id="sKeyClearRow"><input type="checkbox" id="sKeyClear"> Remove the saved key</label>
+    <label for="sPin">PIN to lock the controls (4 or more digits)</label><input id="sPin" class="mask" inputmode="numeric" autocomplete="off" maxlength="12">
+    <label class="check hidden" id="sPinClearRow"><input type="checkbox" id="sPinClear"> Remove the PIN</label>
     <div style="display:flex;justify-content:flex-end;gap:.5rem;margin-top:1.2rem">
-      <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+      <button type="button" class="ghost" id="setCancel">Cancel</button>
       <button value="save" class="primary" id="saveSettings">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- ================= PIN ================= -->
+<dialog id="pinBox" style="max-width:340px">
+  <form id="pinForm">
+    <h2 style="font-size:1.4rem">Unlock the booth</h2>
+    <label for="pinIn">PIN</label><input id="pinIn" class="mask" inputmode="numeric" autocomplete="off" maxlength="12">
+    <p class="hint" id="pinMsg" role="alert"></p>
+    <div style="display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem">
+      <button type="button" class="ghost" id="pinCancel">Cancel</button>
+      <button class="primary" type="submit">Unlock</button>
     </div>
   </form>
 </dialog>
@@ -335,6 +366,39 @@ function isBlocked(text, blocklist){
   const t = norm(text);
   return (blocklist||"").split(",").map(norm).filter(Boolean).some(w => t.includes(w));
 }
+
+/* ---------------- language filter ----------------
+   The word list is encoded only so this page's source stays polite. */
+const BAD = JSON.parse(atob("eyJhbnkiOiBbImZ1Y2siLCAic2hpdCIsICJjdW50IiwgIm5pZ2dlciIsICJuaWdnYSIsICJmYWdnb3QiLCAiYml0Y2giLCAiYXNzaG9sZSIsICJhcnNlaG9sZSIsICJkaWNraGVhZCIsICJibG93am9iIiwgImhhbmRqb2IiLCAiY29ja3N1Y2siLCAid2hvcmUiLCAic2x1dCIsICJyZXRhcmQiLCAicG9ybiIsICJqaXp6IiwgInRyYW5ueSIsICJkaWxkbyIsICJtYXN0dXJiYXQiLCAicHVzc3koPyFjYXR8d2lsbG93KSJdLCAid29yZCI6IFsiYXNzIiwgImFyc2UiLCAiZHVtYmFzcyIsICJqYWNrYXNzIiwgImRpY2siLCAiZGlja3MiLCAiY29jayIsICJjb2NrcyIsICJ0aXQiLCAidGl0cyIsICJ0aXR0aWVzIiwgImJvb2IiLCAiYm9vYnMiLCAiY3VtIiwgInBpc3MiLCAicGlzc2VkIiwgInByaWNrIiwgInR3YXQiLCAiaG9lIiwgImhvZXMiLCAic2V4IiwgInJhcGUiLCAicmFwaXN0IiwgImt5cyIsICJzdGZ1IiwgInd0ZiIsICJtaWxmIiwgIndhbmsiLCAid2Fua2VyIiwgImZhZyIsICJmYWdzIiwgImR5a2UiLCAic3BpYyIsICJjaGluayIsICJraWtlIiwgImdvb2siLCAicGFraSIsICJjb29uIiwgIm5hemkiLCAiaGl0bGVyIiwgInBlbmlzIiwgInZhZ2luYSIsICJmY2siLCAiZnVrIiwgInNodCIsICJidGNoIiwgImJpYXRjaCJdfQ=="));
+const BAD_ANY = new RegExp(BAD.any.join("|")), BAD_WORD = new Set(BAD.word);
+const LEET = {"@":"a","4":"a","3":"e","1":"i","!":"i","0":"o","5":"s","$":"s","7":"t"};
+function forms(text){
+  const t = String(text||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f\u200b-\u200f\ufeff]/g,"");
+  const out = [];
+  for(const v of [t, t.replace(/[@4310!5$7]/g, c => LEET[c])])
+    for(const w of [v, v.replace(/([a-z])\1{2,}/g,"$1"), v.replace(/([a-z])\1{2,}/g,"$1$1")]){
+      const toks = w.replace(/['’]/g,"").replace(/[^a-z]+/g," ").trim().split(" ");
+      out.push(toks);
+      // catch letters spelled out one by one: "x y z" or "x.y.z"
+      let run = ""; const joined = [];
+      for(const k of [...toks, "--"]){ if(k.length === 1) run += k; else { if(run.length > 2) joined.push(run); run = ""; } }
+      if(joined.length) out.push(joined);
+    }
+  return out;
+}
+const STARRED = /\bf[*#_.\-]+(?:c?k|[*#_.\-])|\bs[*#_\-]*h[*#_\-]+t\b|\bb[*#_\-]+t?ch\b|\ba[*#$_\-]{2}\b|\bc[*#_\-]+nt\b|\bs[*#]{2}t\b/i;
+const strong = text => STARRED.test(text||"") || forms(text).some(t => t.some(w => BAD_ANY.test(w)));
+function foul(text, extra){
+  if(!text) return false;
+  if(strong(text) || forms(text).some(t => t.some(w => BAD_WORD.has(w)))) return true;
+  const n = " " + norm(text) + " ";
+  return (extra||"").split(",").map(norm).filter(Boolean).some(w => n.includes(" " + w + " "));
+}
+const hasContact = t => /https?:|www\.|\b[\w-]+\.(?:com|ca|net|org|co|io|me|tv|gg)\b|@\w{3,}|(?:\d[\s().-]*){7,}/i.test(t||"");
+const badSong = r => strong(r.song) || strong(r.artist);
+const okName = (r, extra) => foul(r.name, extra) || hasContact(r.name) ? "" : (r.name || "");
+const okDed = (r, extra) => foul(r.dedication, extra) || hasContact(r.dedication) ? "" : (r.dedication || "");
+const EMOJIS = ["🎄","❄️","🍪","🥂","🕺"];
 
 /* ---------------- holiday decor ---------------- */
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -464,18 +528,18 @@ function startGuest(){
     $("#left").textContent = left ? `${left} request${left===1?"":"s"} left` : "You've used all your requests. Vote instead!";
   };
 
-  store.onSettings(s => { settings = s || {}; $("#gParty").textContent = settings.party || CONFIG.partyName; updateLeft(); });
+  store.onSettings(s => { settings = {blocklist:CONFIG.doNotPlay, ...(s || {})}; $("#gParty").textContent = settings.party || CONFIG.partyName; updateLeft(); });
   store.onNow(n => { $("#gNow").textContent = n && n.title ? n.title + (n.by ? ` (for ${n.by})` : "") : "Waiting for the first song"; });
   store.onRequests(list => { requests = list; renderGuestList(); });
 
   function renderGuestList(){
-    const open = sortReqs(requests.filter(isOpen)).slice(0, 20);
-    const played = requests.filter(r => r.status === "played").sort((a,b) => (b.playedAt||0)-(a.playedAt||0)).slice(0, 5);
+    const open = sortReqs(requests.filter(r => isOpen(r) && !badSong(r))).slice(0, 20);
+    const played = requests.filter(r => r.status === "played" && !badSong(r)).sort((a,b) => (b.playedAt||0)-(a.playedAt||0)).slice(0, 5);
     const ul = $("#gReqs");
     if(!open.length && !played.length){ ul.innerHTML = `<li class="muted">No requests yet. Be the first!</li>`; return; }
     ul.innerHTML = open.map(r => {
       const voted = me.voted.includes(r.id);
-      return `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}</div><div class="meta">${esc([r.artist, r.name && "from " + r.name].filter(Boolean).join(" · "))}</div></div>
+      return `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}</div><div class="meta">${esc([r.artist, okName(r, settings.words) && "from " + r.name].filter(Boolean).join(" · "))}</div></div>
         <div style="text-align:right"><div class="votes">${r.votes||0}</div><button class="small ${voted?"ghost":"primary"}" data-vote="${esc(r.id)}" ${voted?"disabled":""}>${voted?"Voted":"+1"}</button></div></div></li>`;
     }).join("") + played.map(r => `<li class="req played"><div class="song">${esc(r.song)}</div><div class="meta">Played ✓</div></li>`).join("");
   }
@@ -493,6 +557,10 @@ function startGuest(){
     if(!song){ $("#fSong").focus(); toast("Add a song title first."); return; }
     if(link && !videoId){ toast("That link isn't a YouTube song link. Leave it blank if unsure."); return; }
     if(isBlocked(song + " " + artist, settings.blocklist)){ toast("That one's on the naughty list 🎅 Pick another!", 4000); return; }
+    if(badSong({song, artist})){ toast("Let's keep it party-friendly. Pick another song!", 4000); return; }
+    if(foul(name, settings.words) || hasContact(name)){ $("#fName").focus(); toast("Please use a different name.", 4000); return; }
+    if(foul(dedication, settings.words)){ $("#fDed").focus(); toast("That shout-out has a word we can't show. Please reword it.", 4500); return; }
+    if(hasContact(dedication)){ $("#fDed").focus(); toast("Shout-outs can't include links, handles or phone numbers.", 4500); return; }
     const dupe = requests.find(r => isOpen(r) && norm(r.song) === norm(song));
     if(dupe){
       if(!me.voted.includes(dupe.id)){ me.voted.push(dupe.id); ls.set(myKey, me); store.vote(dupe.id); }
@@ -524,7 +592,10 @@ function startDJ(){
   demoBanner($("#djBanner"));
   startSnow();
   const SKEY = "djbooth-settings:" + CONFIG.eventCode;
-  let S = ls.get(SKEY, {party:CONFIG.partyName, playlist:"", ratio:2, limit:3, shuffle:true, auto:true, blocklist:"", key:""});
+  const saved = ls.get(SKEY, null);
+  let S = {party:CONFIG.partyName, ratio:2, limit:3, shuffle:true, auto:true, safe:true, words:"", key:"", pin:"", ...(saved||{})};
+  S.playlist = S.playlist || CONFIG.playlist || ""; S.blocklist = S.blocklist || CONFIG.doNotPlay || "";
+  let started = false, userPaused = false, matching = false, holdUntil = 0, errorsInRow = 0;
   let requests = [], player = null, ready = false;
   let playlist = [], plPos = 0, sinceReq = 0, current = null, lastVid = null;
   let target = 80, fadeTimer = null, endFading = false, waitingForList = false;
@@ -534,40 +605,81 @@ function startDJ(){
   try{ new QRCode($("#qr"), {text: guestUrl, width: 150, height: 150, colorDark:"#0A1A4F", colorLight:"#ffffff"}); }catch{ $("#qr").textContent = guestUrl; }
   $("#openGuest").onclick = () => window.open(guestUrl, "_blank");
 
-  function applySettings(){
+  // Guests' phones only get new settings on Save or Start, so just opening this page elsewhere changes nothing.
+  function applySettings(push){
     $("#djParty").textContent = S.party || CONFIG.partyName;
-    store.setSettings({party:S.party, blocklist:S.blocklist, limit:+S.limit||3}).catch(()=>{});
+    if(push) store.setSettings({party:S.party, blocklist:S.blocklist, limit:+S.limit||3, words:S.words}).catch(()=>{});
   }
+
+  /* --- PIN lock --- */
+  let unlockedUntil = 0;
+  const locked = () => !!S.pin && Date.now() > unlockedUntil;
+  function showLock(){
+    const l = locked();
+    document.body.classList.toggle("locked", l);
+    $("#btnLock").classList.toggle("hidden", !S.pin);
+    $("#btnLock").textContent = l ? "Unlock" : "Lock";
+    $("#btnStart").classList.toggle("hidden", l && started);
+    if(l && $("#settings").open) $("#settings").close("cancel");
+  }
+  $("#btnLock").onclick = () => {
+    if(!locked()){ unlockedUntil = 0; showLock(); return; }
+    $("#pinIn").value = ""; $("#pinMsg").textContent = ""; $("#pinBox").showModal(); $("#pinIn").focus();
+  };
+  $("#pinCancel").onclick = () => $("#pinBox").close();
+  let pinWait = 0, pinMisses = 0;
+  $("#pinForm").addEventListener("submit", e => {
+    e.preventDefault();
+    if(Date.now() < pinWait){ $("#pinMsg").textContent = "Too many tries. Wait a minute."; return; }
+    if($("#pinIn").value.trim() === S.pin){ pinMisses = 0; unlockedUntil = Date.now() + 180000; $("#pinBox").close(); showLock(); return; }
+    $("#pinIn").value = ""; $("#pinMsg").textContent = "That PIN isn't right.";
+    if(++pinMisses >= 5){ pinMisses = 0; pinWait = Date.now() + 60000; }
+  });
+  // any use keeps it unlocked; three idle minutes locks it again
+  ["pointerdown","keydown"].forEach(ev => document.addEventListener(ev, () => { if(S.pin && !locked()) unlockedUntil = Date.now() + 180000; }));
+  setInterval(showLock, 2000);
   function openSettings(){
-    if($("#settings").open) return;
+    if($("#settings").open || locked()) return;
     $("#sParty").value = S.party; $("#sPlaylist").value = S.playlist; $("#sRatio").value = S.ratio;
     $("#sLimit").value = S.limit; $("#sShuffle").checked = !!S.shuffle; $("#sAuto").checked = !!S.auto;
-    $("#sBlock").value = S.blocklist; $("#sKey").value = S.key;
+    $("#sBlock").value = S.blocklist; $("#sWords").value = S.words; $("#sSafe").checked = !!S.safe;
+    // saved secrets are never shown again, only replaced or removed
+    for(const [id, v, hint] of [["#sKey", S.key, "Paste the key here"], ["#sPin", S.pin, "Choose a PIN"]]){
+      $(id).value = ""; $(id).placeholder = v ? "Saved. Leave blank to keep it." : hint;
+      $(id + "Clear").checked = false; $(id + "ClearRow").classList.toggle("hidden", !v);
+    }
     $("#settings").returnValue = "";
     $("#settings").showModal();
   }
   $("#openSettings").onclick = openSettings;
+  $("#setCancel").onclick = () => $("#settings").close("cancel");
   $("#settings").addEventListener("close", () => {
     if($("#settings").returnValue !== "save") return;
-    const oldPl = S.playlist;
+    const oldPl = S.playlist, oldKey = S.key, pin = $("#sPin").value.trim();
     S = {party:$("#sParty").value.trim(), playlist:$("#sPlaylist").value.trim(), ratio:Math.max(0, +$("#sRatio").value||0),
          limit:Math.max(1, +$("#sLimit").value||3), shuffle:$("#sShuffle").checked, auto:$("#sAuto").checked,
-         blocklist:$("#sBlock").value.trim(), key:$("#sKey").value.trim()};
-    ls.set(SKEY, S); applySettings();
+         blocklist:$("#sBlock").value.trim(), words:$("#sWords").value.trim(), safe:$("#sSafe").checked,
+         key:$("#sKeyClear").checked ? "" : ($("#sKey").value.trim() || oldKey),
+         pin:$("#sPinClear").checked ? "" : (pin.length >= 4 ? pin : S.pin)};
+    $("#sKey").value = $("#sPin").value = "";
+    ls.set(SKEY, S); applySettings(true);
+    if(S.pin) unlockedUntil = Date.now() + 180000;
+    showLock();
     if(S.playlist !== oldPl){ playlist = []; plPos = 0; }
-    toast("Saved");
+    toast(pin && pin.length < 4 ? "Saved, but the PIN needs at least 4 digits." : "Saved");
+    if(S.key !== oldKey){ holdUntil = 0; tried.clear(); if(S.key) testKey(); }
     autoMatchAll(); renderReqs(); updateNext();
   });
-  applySettings();
-  if(!S.playlist) setTimeout(openSettings, 400);
+  applySettings(false); showLock();
+  if(!S.playlist || !saved) setTimeout(openSettings, 400);
 
   /* --- requests --- */
-  const eligible = r => isOpen(r) && r.videoId && !isBlocked(r.song+" "+r.artist, S.blocklist) && (S.auto || r.pinned);
+  const eligible = r => isOpen(r) && r.videoId && (r.ok || !S.safe) && !badSong(r) && !isBlocked(r.song+" "+r.artist, S.blocklist) && (S.auto || r.pinned);
   const nextRequest = () => sortReqs(requests.filter(eligible))[0] || null;
   store.onRequests(list => { requests = list; renderReqs(); autoMatchAll(); updateNext(); });
 
   function renderReqs(){
-    const open = sortReqs(requests.filter(isOpen));
+    const open = sortReqs(requests.filter(r => isOpen(r) && !badSong(r)));
     $("#reqCount").textContent = open.length ? `${open.length} waiting` : "";
     const ul = $("#djReqs");
     if(!open.length){ ul.innerHTML = `<li class="muted">No requests yet. Put the QR code where guests can see it.</li>`; return; }
@@ -575,13 +687,15 @@ function startDJ(){
       const blocked = isBlocked(r.song+" "+r.artist, S.blocklist);
       const tag = blocked ? `<span class="tag warn">on do-not-play list</span>`
         : r.pinned ? `<span class="tag pin">playing next</span>`
-        : r.videoId ? `<span class="tag ok">ready</span>` : `<span class="tag warn">needs a link</span>`;
+        : r.videoId && (r.ok || !S.safe) ? `<span class="tag ok">ready</span>`
+        : r.noMatch ? `<span class="tag warn">no clean match found</span>`
+        : S.key ? `<span class="tag warn">finding song</span>` : `<span class="tag warn">needs a link</span>`;
       const q = encodeURIComponent((r.song+" "+(r.artist||"")).trim());
       return `<li class="req"><div class="row"><div><div class="song">${esc(r.song)}${tag}</div>
-        <div class="meta">${esc([r.artist, r.name && "from " + r.name].filter(Boolean).join(" · "))}${r.matchedTitle?`<br>Matched: ${esc(r.matchedTitle)}`:""}</div>
-        ${r.dedication?`<div class="ded">“${esc(r.dedication)}”</div>`:""}</div><div class="votes">${r.votes||0}</div></div>
-        <div class="actions">
-          ${r.videoId && !r.pinned ? `<button class="small primary" data-act="pin" data-id="${esc(r.id)}">Play next</button>`:""}
+        <div class="meta">${esc([r.artist, okName(r, S.words) && "from " + r.name].filter(Boolean).join(" · "))}${r.matchedTitle?`<br>Matched: ${esc(r.matchedTitle)}`:""}</div>
+        ${okDed(r, S.words)?`<div class="ded">“${esc(r.dedication)}”</div>`:""}</div><div class="votes">${r.votes||0}</div></div>
+        <div class="actions needs-unlock">
+          ${r.videoId && (r.ok || !S.safe) && !r.pinned ? `<button class="small primary" data-act="pin" data-id="${esc(r.id)}">Play next</button>`:""}
           <button class="small" data-act="link" data-id="${esc(r.id)}">${r.videoId?"Change link":"Add link"}</button>
           <a class="small" href="https://music.youtube.com/search?q=${q}" target="_blank" rel="noopener" style="align-self:center">Find it</a>
           <button class="small" data-act="veto" data-id="${esc(r.id)}">Veto</button>
@@ -589,7 +703,7 @@ function startDJ(){
     }).join("");
   }
   $("#djReqs").addEventListener("click", async e => {
-    const b = e.target.closest("button[data-act]"); if(!b) return;
+    const b = e.target.closest("button[data-act]"); if(!b || locked()) return;
     const id = b.dataset.id, act = b.dataset.act;
     if(act === "pin"){ await store.updateRequest(id, {pinned:true}); toast("Up next!"); }
     if(act === "veto"){ await store.updateRequest(id, {status:"vetoed"}); }
@@ -598,26 +712,62 @@ function startDJ(){
       if(url === null) return;
       const v = ytId(url);
       if(!v){ toast("That doesn't look like a YouTube song link."); return; }
-      await store.updateRequest(id, {videoId:v, matchedTitle:null});
+      await store.updateRequest(id, {videoId:v, matchedTitle:null, ok:true, noMatch:false});
     }
     updateNext();
   });
 
-  async function autoMatchAll(){
-    if(!S.key) return;
-    for(const r of requests){
-      if(!isOpen(r) || r.videoId || tried.has(r.id)) continue;
-      tried.add(r.id);
-      try{
-        const q = encodeURIComponent(`${r.song} ${r.artist||""} audio`);
-        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=1&q=${q}&key=${encodeURIComponent(S.key)}`);
-        const data = await res.json();
-        const hit = data.items && data.items[0];
-        if(hit) await store.updateRequest(r.id, {videoId:hit.id.videoId, matchedTitle:hit.snippet.title});
-        else if(data.error) { toast("YouTube search failed: " + (data.error.message||"check the API key")); return; }
-      }catch(err){ console.error(err); }
-    }
+  /* --- find and check songs on YouTube --- */
+  async function yt(path, params){
+    const res = await fetch(`https://www.googleapis.com/youtube/v3/${path}?` + new URLSearchParams({...params, key:S.key}));
+    const data = await res.json();
+    if(data.error){ const e = new Error(data.error.message || "check the API key"); e.api = true;
+      e.quota = JSON.stringify(data.error).toLowerCase().includes("quota"); throw e; }
+    return data.items || [];
   }
+  async function testKey(){
+    try{ await yt("videos", {part:"id", id:"jNQXAC9IVRw"}); toast("YouTube key works ✓", 4000); }
+    catch(e){ toast(e.api ? "YouTube key problem: " + e.message.replace(/<[^>]+>/g,"") : "Couldn't reach YouTube to test the key.", 9000); }
+  }
+  const secs = iso => { const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(iso||"") || []; return (+m[1]||0)*86400+(+m[2]||0)*3600+(+m[3]||0)*60+(+m[4]||0); };
+  // first video that can play here, runs 1 to 8 minutes, isn't age-restricted and has a clean title
+  async function pickGood(ids, musicOnly){
+    if(!ids.length) return null;
+    const items = await yt("videos", {part:"snippet,contentDetails,status", id:ids.join(",")});
+    return ids.map(id => items.find(v => v.id === id)).find(v => {
+      if(!v || !v.status || v.status.embeddable === false) return false;
+      const len = secs(v.contentDetails.duration), title = v.snippet.title;
+      if(len < 60 || len > 480 || (v.contentDetails.contentRating||{}).ytRating === "ytAgeRestricted") return false;
+      if(strong(title) || (/\bexplicit\b|\buncensored\b/i.test(title)) || isBlocked(title, S.blocklist)) return false;
+      return !musicOnly || v.snippet.categoryId === "10";
+    }) || null;
+  }
+  async function autoMatchAll(){
+    if(!S.key || matching || Date.now() < holdUntil) return;
+    matching = true;
+    try{
+      for(;;){
+        const r = sortReqs(requests).find(r => isOpen(r) && !tried.has(r.id) && !r.noMatch && !badSong(r)
+          && !isBlocked(r.song+" "+r.artist, S.blocklist) && (!r.videoId || (S.safe && !r.ok)));
+        if(!r) break;
+        tried.add(r.id);
+        try{
+          let hit = r.videoId ? await pickGood([r.videoId], true) : null;
+          if(!hit){
+            const found = await yt("search", {part:"snippet", type:"video", videoEmbeddable:"true", safeSearch:"strict", maxResults:"6", q:`${r.song} ${r.artist||""} clean audio`});
+            hit = await pickGood(found.map(i => i.id.videoId).filter(Boolean), false);
+          }
+          await store.updateRequest(r.id, hit ? {videoId:hit.id, matchedTitle:hit.snippet.title, ok:true} : {videoId:null, noMatch:true});
+        }catch(err){
+          console.error(err.message); tried.delete(r.id);
+          holdUntil = Date.now() + (err.quota ? 1800000 : err.api ? 300000 : 30000);   // try again later by itself
+          toast(err.quota ? "Today's YouTube lookups are used up. The playlist keeps going." : err.api ? "YouTube search failed: " + err.message.replace(/<[^>]+>/g,"") : "Lost the connection to YouTube search. Retrying.", 6000);
+          break;
+        }
+      }
+    } finally { matching = false; }
+  }
+  setInterval(autoMatchAll, 30000);
 
   /* --- player --- */
   window.onYouTubeIframeAPIReady = () => {
@@ -628,7 +778,8 @@ function startDJ(){
         onStateChange: onState,
         onError: e => {
           const why = [101,150].includes(e.data) ? "isn't allowed to play outside YouTube" : "couldn't be loaded";
-          toast(`Skipped a song that ${why}.`); setTimeout(playNext, 800);
+          toast(`Skipped a song that ${why}.`);
+          setTimeout(playNext, ++errorsInRow > 8 ? 30000 : 800);
         }
       }
     });
@@ -685,6 +836,7 @@ function startDJ(){
     document.body.classList.toggle("playing", playing);
     $("#btnPause").textContent = playing ? "Pause" : "Resume";
     if(playing){
+      errorsInRow = 0;
       const vd = player.getVideoData ? player.getVideoData() : {};
       if(vd.video_id && vd.video_id !== lastVid){
         lastVid = vd.video_id; endFading = false;
@@ -695,7 +847,8 @@ function startDJ(){
   }
 
   function setStage(title){
-    const req = current && current.type === "request" ? current.req : null;
+    const raw = current && current.type === "request" ? current.req : null;
+    const req = raw && {...raw, name:okName(raw, S.words), dedication:okDed(raw, S.words)};
     $("#nowKind").textContent = !title ? "Nothing playing yet" : req ? "Guest request" : current ? `From the playlist · ${current.index+1} of ${playlist.length}` : "Now playing";
     $("#nowTitle").textContent = title || "Load a playlist to start the party";
     $("#cookieLabel").textContent = !title ? "press play" : req ? "guest request" : "now spinning";
@@ -713,7 +866,7 @@ function startDJ(){
   function updateNext(){
     const req = nextRequest();
     let txt = "";
-    if(req && (req.pinned || !playlist.length || sinceReq >= S.ratio)) txt = `Up next: “${req.song}”${req.name?` for ${req.name}`:""}`;
+    if(req && (req.pinned || !playlist.length || sinceReq >= S.ratio)) txt = `Up next: “${req.song}”${okName(req, S.words)?` for ${req.name}`:""}`;
     else if(playlist.length) txt = `Up next: playlist song ${((plPos) % playlist.length)+1}` + (req ? ` · request “${req.song}” coming in ${Math.max(1, S.ratio - sinceReq)}` : "");
     $("#nextUp").textContent = txt;
   }
@@ -725,23 +878,49 @@ function startDJ(){
     if(d > 15 && d - t < 2.6 && !endFading){ endFading = true; ramp(0, 2300); }
   }, 250);
 
+  /* --- unattended: keep the screen on and the music moving --- */
+  let wake = null;
+  async function keepAwake(){
+    if(!started || document.visibilityState !== "visible" || (wake && !wake.released)) return;
+    try{ wake = await navigator.wakeLock.request("screen"); }catch{}
+  }
+  document.addEventListener("visibilitychange", keepAwake);
+  let lastT = -1, lastV = null, stuck = 0;
+  setInterval(() => {
+    keepAwake();
+    if(!S.safe || !started || userPaused || waitingForList || !ready || !player.getPlayerState) { stuck = 0; return; }
+    const st = player.getPlayerState(), t = player.getCurrentTime() || 0;
+    if(st === YT.PlayerState.PLAYING && (t !== lastT || lastV !== lastVid)){ lastT = t; lastV = lastVid; stuck = 0; return; }
+    lastT = t; stuck += 5;
+    if(st === YT.PlayerState.PAUSED && stuck % 10 === 0 && stuck < 60){ player.playVideo(); ramp(target, 800); return; }
+    // allow a full minute at the start of a song, since an ad may be playing
+    if(stuck >= (t < 1 || st === YT.PlayerState.PAUSED ? 60 : 30)){
+      stuck = 0;
+      if(navigator.onLine === false){ toast("Wi-Fi is down. The music restarts when it's back.", 4800); return; }
+      if(playlist.length || nextRequest()) playNext(); else loadPlaylist();
+    }
+  }, 5000);
+
   $("#btnStart").onclick = () => {
+    if(locked() && started) return;
     if(!ready){ toast("The player is still loading. Try again in a second."); return; }
     if(!playlistId(S.playlist)){ openSettings(); toast("Add a playlist link first."); return; }
     $("#btnStart").textContent = "Reload playlist";
     $("#btnPause").classList.remove("hidden");
+    started = true; userPaused = false; applySettings(true); keepAwake(); showLock();
     playlist = []; loadPlaylist();
   };
   $("#btnPause").onclick = () => {
-    if(!ready) return;
-    player.getPlayerState() === YT.PlayerState.PLAYING ? ramp(0, 500, () => player.pauseVideo()) : (player.playVideo(), ramp(target, 800));
+    if(!ready || locked()) return;
+    userPaused = player.getPlayerState() === YT.PlayerState.PLAYING;
+    userPaused ? ramp(0, 500, () => player.pauseVideo()) : (player.playVideo(), ramp(target, 800));
   };
-  $("#btnSkip").onclick = () => { if(ready) ramp(0, 600, playNext); };
+  $("#btnSkip").onclick = () => { if(ready && !locked()){ userPaused = false; ramp(0, 600, playNext); } };
   $("#vol").oninput = e => { target = +e.target.value; if(ready){ clearInterval(fadeTimer); fadeTimer = null; player.setVolume(target); } };
 
-  store.onReaction(r => floatEmoji(r.emoji));
+  store.onReaction(r => { if(EMOJIS.includes(r.emoji)) floatEmoji(r.emoji); });
   document.addEventListener("keydown", e => {
-    if(e.target.matches("input,textarea,button,a") || $("#settings").open) return;
+    if(e.target.matches("input,textarea,button,a") || $("#settings").open || $("#pinBox").open || locked()) return;
     if(e.key === " "){ e.preventDefault(); $("#btnPause").click(); }
     if(e.key === "ArrowRight") $("#btnSkip").click();
   });
